@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>短縮URL 管理画面</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; line-height: 1.5; }
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 24px auto; padding: 0 16px; line-height: 1.5; }
     .toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
     form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
     input { padding: 8px; font-size: 14px; }
@@ -39,11 +39,12 @@
       <tr>
         <th>スラッグ</th>
         <th>転送先URL</th>
+        <th>クリック数</th>
         <th>操作</th>
       </tr>
     </thead>
     <tbody id="listBody">
-      <tr><td colspan="3">ログイン後に「一覧を更新」を押すと表示されます。</td></tr>
+      <tr><td colspan="4">ログイン後に「一覧を更新」を押すと表示されます。</td></tr>
     </tbody>
   </table>
 
@@ -66,13 +67,13 @@
       return res.json();
     }
 
-    function renderList(urls) {
+    function renderList(urls, stats = {}) {
       listBody.textContent = "";
       const entries = Object.entries(urls || {});
       if (entries.length === 0) {
         const tr = document.createElement("tr");
         const td = document.createElement("td");
-        td.colSpan = 3;
+        td.colSpan = 4;
         td.textContent = "まだ短縮URLがありません。";
         tr.appendChild(td);
         listBody.appendChild(tr);
@@ -93,6 +94,9 @@
 
         const tdTarget = document.createElement("td");
         tdTarget.textContent = target;
+
+        const tdCount = document.createElement("td");
+        tdCount.textContent = `${stats[slug] ?? 0} 回`;
 
         const tdAct = document.createElement("td");
         tdAct.className = "actions";
@@ -117,8 +121,8 @@
             body: JSON.stringify({ slug, targetUrl: nextUrl }),
           });
           if (data.ok) {
-            statusEl.textContent = `更新完了: ${slug}（反映に約1分かかります）`;
-            renderList(data.urls);
+            statusEl.textContent = `更新完了: ${slug}`;
+            renderList(data.urls, data.stats);
           } else {
             statusEl.textContent = `エラー: ${data.error}`;
           }
@@ -135,15 +139,15 @@
             body: JSON.stringify({ slug }),
           });
           if (data.ok) {
-            statusEl.textContent = `削除完了: ${slug}（反映に約1分かかります）`;
-            renderList(data.urls);
+            statusEl.textContent = `削除完了: ${slug}`;
+            renderList(data.urls, data.stats);
           } else {
             statusEl.textContent = `エラー: ${data.error}`;
           }
         };
 
         tdAct.append(copyBtn, editBtn, delBtn);
-        tr.append(tdSlug, tdTarget, tdAct);
+        tr.append(tdSlug, tdTarget, tdCount, tdAct);
         listBody.appendChild(tr);
       }
     }
@@ -153,7 +157,7 @@
       try {
         const data = await apiFetch("/api/list", { method: "GET" });
         if (data.ok) {
-          renderList(data.urls);
+          renderList(data.urls, data.stats);
           statusEl.textContent = "";
         } else {
           statusEl.textContent = "未ログインです。「GitHubでログイン」から認証してください。";
@@ -173,10 +177,10 @@
         body: JSON.stringify({ slug, targetUrl }),
       });
       if (data.ok) {
-        statusEl.textContent = `発行完了: ${data.shortUrl}（反映に約1分かかります）`;
+        statusEl.textContent = `発行完了: ${data.shortUrl}`;
         document.getElementById("slug").value = "";
         document.getElementById("targetUrl").value = "";
-        renderList(data.urls);
+        renderList(data.urls, data.stats);
       } else {
         statusEl.textContent = `エラー: ${data.error}`;
       }
