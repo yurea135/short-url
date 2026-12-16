@@ -6,7 +6,7 @@
 </head>
 <body>
   <h1>短縮URL発行</h1>
-  <a href="https://short-api.あなたのサブドメイン.workers.dev/auth/login">GitHubでログイン</a>
+  <a href="https://short-api.trygenkai.workers.dev/auth/login">GitHubでログイン</a>
   <hr>
   <form id="form">
     <input id="slug" placeholder="スラッグ (例: my-link)" required pattern="[a-zA-Z0-9_-]{3,32}">
@@ -16,7 +16,7 @@
   <p id="result"></p>
 
   <script>
-    const WORKER_URL = "https://short-api.あなたのサブドメイン.workers.dev";
+    const WORKER_URL = "https://short-api.trygenkai.workers.dev";
     document.getElementById("form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const res = await fetch(`${WORKER_URL}/api/shorten`, {
