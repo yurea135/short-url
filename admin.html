@@ -2,35 +2,194 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>短縮URL発行</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>短縮URL 管理画面</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; line-height: 1.5; }
+    .toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+    form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    input { padding: 8px; font-size: 14px; }
+    #targetUrl { flex: 1; min-width: 240px; }
+    button { padding: 8px 12px; cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; word-break: break-all; }
+    th { background: #f5f5f5; }
+    .actions { display: flex; gap: 6px; white-space: nowrap; }
+    #status { font-weight: bold; min-height: 1.5em; }
+  </style>
 </head>
 <body>
-  <h1>短縮URL発行</h1>
-  <a href="https://short-api.trygenkai.workers.dev/auth/login">GitHubでログイン</a>
-  <hr>
+  <h1>短縮URL 管理画面</h1>
+  <div class="toolbar">
+    <a href="https://short-api.trygenkai.workers.dev/auth/login">GitHubでログイン</a>
+    <button id="reloadBtn" type="button">一覧を更新</button>
+    <button id="logoutBtn" type="button">ログアウト</button>
+  </div>
+
   <form id="form">
     <input id="slug" placeholder="スラッグ (例: my-link)" required pattern="[a-zA-Z0-9_-]{3,32}">
     <input id="targetUrl" type="url" placeholder="https://example.com" required>
-    <button type="submit">発行する</button>
+    <button type="submit">新規発行</button>
   </form>
-  <p id="result"></p>
+  <p id="status"></p>
+
+  <h2>作成済みの短縮URL一覧</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>スラッグ</th>
+        <th>転送先URL</th>
+        <th>操作</th>
+      </tr>
+    </thead>
+    <tbody id="listBody">
+      <tr><td colspan="3">ログイン後に「一覧を更新」を押すと表示されます。</td></tr>
+    </tbody>
+  </table>
 
   <script>
     const WORKER_URL = "https://short-api.trygenkai.workers.dev";
+    const BASE_SHORT_URL = "https://yurea135.github.io/short-url";
+    const statusEl = document.getElementById("status");
+    const listBody = document.getElementById("listBody");
+
+    async function apiFetch(path, options = {}) {
+      const res = await fetch(`${WORKER_URL}${path}`, {
+        credentials: "include",
+        ...options,
+        headers: {
+          "Content-Type": "application/json",
+          "X-Requested-With": "shortener",
+          ...(options.headers || {}),
+        },
+      });
+      return res.json();
+    }
+
+    function renderList(urls) {
+      listBody.textContent = "";
+      const entries = Object.entries(urls || {});
+      if (entries.length === 0) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 3;
+        td.textContent = "まだ短縮URLがありません。";
+        tr.appendChild(td);
+        listBody.appendChild(tr);
+        return;
+      }
+
+      for (const [slug, target] of entries) {
+        const tr = document.createElement("tr");
+
+        const tdSlug = document.createElement("td");
+        const shortUrl = `${BASE_SHORT_URL}/${slug}`;
+        const aShort = document.createElement("a");
+        aShort.href = shortUrl;
+        aShort.target = "_blank";
+        aShort.rel = "noopener noreferrer";
+        aShort.textContent = slug;
+        tdSlug.appendChild(aShort);
+
+        const tdTarget = document.createElement("td");
+        tdTarget.textContent = target;
+
+        const tdAct = document.createElement("td");
+        tdAct.className = "actions";
+
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.textContent = "コピー";
+        copyBtn.onclick = async () => {
+          await navigator.clipboard.writeText(shortUrl);
+          statusEl.textContent = `コピーしました: ${shortUrl}`;
+        };
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.textContent = "編集";
+        editBtn.onclick = async () => {
+          const nextUrl = prompt(`「${slug}」の新しい転送先URLを入力してください`, target);
+          if (!nextUrl || nextUrl === target) return;
+          statusEl.textContent = "更新中...";
+          const data = await apiFetch("/api/shorten", {
+            method: "PUT",
+            body: JSON.stringify({ slug, targetUrl: nextUrl }),
+          });
+          if (data.ok) {
+            statusEl.textContent = `更新完了: ${slug}（反映に約1分かかります）`;
+            renderList(data.urls);
+          } else {
+            statusEl.textContent = `エラー: ${data.error}`;
+          }
+        };
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.textContent = "削除";
+        delBtn.onclick = async () => {
+          if (!confirm(`「${slug}」を削除しますか？`)) return;
+          statusEl.textContent = "削除中...";
+          const data = await apiFetch("/api/shorten", {
+            method: "DELETE",
+            body: JSON.stringify({ slug }),
+          });
+          if (data.ok) {
+            statusEl.textContent = `削除完了: ${slug}（反映に約1分かかります）`;
+            renderList(data.urls);
+          } else {
+            statusEl.textContent = `エラー: ${data.error}`;
+          }
+        };
+
+        tdAct.append(copyBtn, editBtn, delBtn);
+        tr.append(tdSlug, tdTarget, tdAct);
+        listBody.appendChild(tr);
+      }
+    }
+
+    async function loadList() {
+      statusEl.textContent = "読み込み中...";
+      try {
+        const data = await apiFetch("/api/list", { method: "GET" });
+        if (data.ok) {
+          renderList(data.urls);
+          statusEl.textContent = "";
+        } else {
+          statusEl.textContent = "未ログインです。「GitHubでログイン」から認証してください。";
+        }
+      } catch {
+        statusEl.textContent = "通信エラーが発生しました。";
+      }
+    }
+
     document.getElementById("form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const res = await fetch(`${WORKER_URL}/api/shorten`, {
+      statusEl.textContent = "発行中...";
+      const slug = document.getElementById("slug").value.trim();
+      const targetUrl = document.getElementById("targetUrl").value.trim();
+      const data = await apiFetch("/api/shorten", {
         method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          slug: document.getElementById("slug").value,
-          targetUrl: document.getElementById("targetUrl").value,
-        }),
+        body: JSON.stringify({ slug, targetUrl }),
       });
-      const data = await res.json();
-      document.getElementById("result").textContent = data.ok ? `発行完了: ${data.shortUrl}` : `エラー: ${data.error}`;
+      if (data.ok) {
+        statusEl.textContent = `発行完了: ${data.shortUrl}（反映に約1分かかります）`;
+        document.getElementById("slug").value = "";
+        document.getElementById("targetUrl").value = "";
+        renderList(data.urls);
+      } else {
+        statusEl.textContent = `エラー: ${data.error}`;
+      }
     });
+
+    document.getElementById("reloadBtn").onclick = loadList;
+    document.getElementById("logoutBtn").onclick = async () => {
+      await apiFetch("/auth/logout", { method: "POST" });
+      listBody.textContent = "";
+      statusEl.textContent = "ログアウトしました。";
+    };
+
+    loadList();
   </script>
 </body>
 </html>
