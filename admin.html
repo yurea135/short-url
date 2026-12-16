@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>短縮URL発行</title>
+</head>
+<body>
+  <h1>短縮URL発行</h1>
+  <a href="https://short-api.あなたのサブドメイン.workers.dev/auth/login">GitHubでログイン</a>
+  <hr>
+  <form id="form">
+    <input id="slug" placeholder="スラッグ (例: my-link)" required pattern="[a-zA-Z0-9_-]{3,32}">
+    <input id="targetUrl" type="url" placeholder="https://example.com" required>
+    <button type="submit">発行する</button>
+  </form>
+  <p id="result"></p>
+
+  <script>
+    const WORKER_URL = "https://short-api.あなたのサブドメイン.workers.dev";
+    document.getElementById("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await fetch(`${WORKER_URL}/api/shorten`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slug: document.getElementById("slug").value,
+          targetUrl: document.getElementById("targetUrl").value,
+        }),
+      });
+      const data = await res.json();
+      document.getElementById("result").textContent = data.ok ? `発行完了: ${data.shortUrl}` : `エラー: ${data.error}`;
+    });
+  </script>
+</body>
+</html>
